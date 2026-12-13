@@ -1,0 +1,32 @@
+[package]
+name = "rustytunnel"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Minecraft Bedrock Edition protocol and networking for Tokio"
+repository = "https://github.com/RestartFU/rustytunnel"
+
+[dependencies]
+aes = "0.8"
+anyhow = "1"
+async-trait = "0.1"
+base64 = "0.22"
+bytes = "1"
+ctr = "0.9"
+flate2 = "1"
+hex = "0.4"
+html-escape = "0.2"
+jsonwebtoken = { version = "9", default-features = false }
+md-5 = "0.10"
+p384 = { version = "0.13", features = ["ecdh", "jwk"] }
+p256 = { version = "0.13", features = ["jwk"] }
+rand = "0.8"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "gzip"] }
+rs-nethernet = { git = "https://github.com/RestartFU/rs-nethernet", rev = "e69f87376b5903250ae5bf53125e29e7679e0a3b" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+snap = "1"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }
+uuid = { version = "1", features = ["serde", "v4"] }
+zip = { version = "4", default-features = false, features = ["deflate"] }
