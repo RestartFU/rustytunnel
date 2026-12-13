@@ -6,13 +6,11 @@ use uuid::Uuid;
 mod io;
 pub use io::*;
 pub mod constants;
-mod types;
-pub use types::*;
-mod special;
-mod unions;
-pub use unions::*;
-mod values;
-pub use values::*;
+pub mod data;
+pub mod packet;
+pub use packet::{DebugMarkerData, PartyInfo};
+mod fields;
+pub use data::*;
 mod registry;
 pub use registry::*;
 pub const CURRENT_PROTOCOL: i32 = 2259;
@@ -114,73 +112,3 @@ pub struct PacketInfo {
     pub from_client: bool,
     pub from_server: bool,
 }
-macro_rules! register {
-    ($($name:ident = $id:literal, $client:literal, $server:literal;)+) => {
-        $(impl Packet for $name {
-            const ID: u32 = $id;
-        })+
-
-        pub const PACKETS: &[PacketInfo] = &[$(PacketInfo {
-            id: $id,
-            name: stringify!($name),
-            from_client: $client,
-            from_server: $server,
-        },)+];
-
-        #[derive(Debug, Clone, PartialEq)]
-        pub enum AnyPacket {
-            $($name(Box<$name>),)+
-            Unknown(u32, Vec<u8>),
-        }
-
-        impl AnyPacket {
-            pub fn decode(id: u32, payload: &[u8]) -> Result<Self> {
-                Self::decode_with_shield(id, payload, 0)
-            }
-
-            pub fn decode_with_shield(id: u32, payload: &[u8], shield: i32) -> Result<Self> {
-                Self::decode_with_limit(id, payload, shield, 1024)
-            }
-
-            pub fn decode_with_limit(id: u32, payload: &[u8], shield: i32, limit: usize) -> Result<Self> {
-                let mut io = Io::reader(payload);
-                io.shield_id = shield;
-                io.slice_limit = limit;
-                let packet = match id {
-                    $($id => {
-                        let mut value = Box::<$name>::default();
-                        value.marshal(&mut io).context(stringify!($name))?;
-                        Self::$name(value)
-                    },)+
-                    _ => return Ok(Self::Unknown(id, payload.to_vec())),
-                };
-                ensure!(io.remaining() == 0, "packet {id} has {} trailing bytes", io.remaining());
-                Ok(packet)
-            }
-
-            pub fn to_packet(&self) -> Result<RawPacket> {
-                self.to_packet_with_shield(0)
-            }
-
-            pub fn to_packet_with_shield(&self, shield: i32) -> Result<RawPacket> {
-                let mut io = Io::writer();
-                io.shield_id = shield;
-                let id = match self {
-                    $(Self::$name(packet) => {
-                        packet.clone().marshal(&mut io)?;
-                        $id
-                    },)+
-                    Self::Unknown(id, data) => {
-                        io.write(data);
-                        *id
-                    }
-                };
-                Ok(RawPacket {
-                    header: Header { id, ..Default::default() },
-                    payload: io.finish(),
-                })
-            }
-        }
-    };
-}
-pub(crate) use register;

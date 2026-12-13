@@ -51,6 +51,10 @@ The listener uses HTTP signaling and WebRTC. Call `listen_with` or `dial_with` t
 
 ## Working with packets
 
+Each packet has its own file under [src/protocol/packet](src/protocol/packet), with its fields, packet ID, constants, and wire codec. For example, [text.rs](src/protocol/packet/text.rs) defines `Text`. Both `protocol::Text` and `protocol::packet::text::Text` refer to the same type. Shared types live in [src/protocol/data](src/protocol/data).
+
+Use scoped constants when names overlap. For example, `protocol::data::ability::constants::ABILITY_BUILD` is a bit mask (1), while `protocol::packet::request_ability::constants::ABILITY_BUILD` is a request ID (0). The existing `protocol::constants` imports remain available.
+
 - `protocol::PACKETS` lists all 249 IDs, packet names, and permitted directions in the pinned Go pools. Concrete types implement `Packet` and `Wire`.
 - `Conn::read_packet` returns an `AnyPacket`. Unknown IDs retain their payloads. Use `read_raw` and `write_raw` to preserve subclient headers and arbitrary payloads while forwarding. `write_packet` sends immediately and `write_batch` groups several packets.
 - `Dialer::dial` completes login and resource-pack negotiation. Call `do_spawn` to receive game data and finish spawning. Server connections use `start_game`. Wrap these futures in `tokio::time::timeout` to impose an application deadline.

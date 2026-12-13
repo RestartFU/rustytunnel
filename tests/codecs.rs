@@ -250,3 +250,17 @@ fn formatting_and_services() -> Result<()> {
     assert_eq!(info["players"], "Steve, Alex");
     Ok(())
 }
+
+#[test]
+fn packet_module_paths_and_constants() -> Result<()> {
+    let message: Text = packet::text::Text {
+        message: "hello".into(),
+        ..Default::default()
+    };
+    assert_eq!(packet::Text::ID, message.to_packet()?.header.id);
+    assert_eq!(data::ability::constants::ABILITY_BUILD, 1);
+    assert_eq!(packet::request_ability::constants::ABILITY_BUILD, 0);
+    assert_eq!(constants::ABILITY_BUILD, 0);
+    assert_eq!(packet::level_sound_event::constants::SOUND_EVENT_HIT, "hit");
+    Ok(())
+}
