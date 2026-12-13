@@ -80,3 +80,30 @@ async fn admission_rejects_before_spawn() -> Result<()> {
     assert!(client.is_err());
     Ok(())
 }
+
+#[tokio::test]
+async fn transfer_before_spawn() -> Result<()> {
+    let listener = ListenConfig::offline().listen("127.0.0.1:0".parse()?)?;
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let dialer = Dialer::offline("Guest");
+    tokio::time::timeout(Duration::from_secs(10), async {
+        let (server, mut client) = tokio::try_join!(listener.accept(), dialer.dial(&address))?;
+        let transfer = Transfer {
+            address: "example.invalid".into(),
+            port: 19132,
+            ..Default::default()
+        };
+        server
+            .write_batch(&[
+                StartGame::default().to_packet()?,
+                PlayStatus { status: 3 }.to_packet()?,
+                transfer.to_packet()?,
+            ])
+            .await?;
+        assert_eq!(client.spawn_or_transfer().await?, Some(transfer));
+        assert!(client.do_spawn().await.is_err());
+        let _ = tokio::join!(server.close(), client.close());
+        Ok(())
+    })
+    .await?
+}

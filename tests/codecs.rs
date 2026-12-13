@@ -252,6 +252,17 @@ fn formatting_and_services() -> Result<()> {
 }
 
 #[test]
+fn production_discovery_spelling_and_issuer() -> Result<()> {
+    let discovery: Discovery = serde_json::from_value(
+        json!({"serviceEnvironments":{"auth":{"prod":{"serviceUri":"https://example.invalid","issuer":"https://example.invalid","playfabTitleId":"20CA2"}}}}),
+    )?;
+    let env = discovery.authorization()?;
+    assert_eq!(env.play_fab_title_id, "20CA2");
+    assert_eq!(env.issuer, "https://example.invalid/");
+    Ok(())
+}
+
+#[test]
 fn packet_module_paths_and_constants() -> Result<()> {
     let message: Text = packet::text::Text {
         message: "hello".into(),

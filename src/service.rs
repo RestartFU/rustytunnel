@@ -46,11 +46,13 @@ impl Discovery {
             .context("missing production service")
     }
     pub fn authorization(&self) -> Result<Authorization> {
-        let env: Authorization = serde_json::from_value(self.production("auth")?.clone())?;
+        let mut env: Authorization = serde_json::from_value(self.production("auth")?.clone())?;
         ensure!(
             env.service_uri.starts_with("https://") && env.issuer.starts_with("https://"),
             "invalid authorization endpoint"
         );
+        let issuer = reqwest::Url::parse(&env.issuer)?;
+        env.issuer = issuer.to_string();
         Ok(env)
     }
 }
@@ -59,6 +61,7 @@ impl Discovery {
 pub struct Authorization {
     pub service_uri: String,
     pub issuer: String,
+    #[serde(alias = "playfabTitleId")]
     pub play_fab_title_id: String,
 }
 #[derive(Clone, Deserialize)]

@@ -154,11 +154,15 @@ impl TokenVerifier {
             .error_for_status()?
             .json::<Value>()
             .await?;
-        ensure!(field(&config, "issuer")? == issuer, "issuer mismatch");
+        let published = field(&config, "issuer")?;
+        ensure!(
+            reqwest::Url::parse(published)? == reqwest::Url::parse(issuer)?,
+            "issuer mismatch"
+        );
         let url = field(&config, "jwks_uri")?;
         ensure!(url.starts_with("https://"), "expected HTTPS JWKS");
         Ok(Self::new(
-            issuer.into(),
+            published.into(),
             client
                 .get(url)
                 .send()
