@@ -107,3 +107,54 @@ async fn transfer_before_spawn() -> Result<()> {
     })
     .await?
 }
+
+#[tokio::test]
+async fn loading_screens_during_spawn_preserve_packet_order() -> Result<()> {
+    let listener = ListenConfig::offline().listen("127.0.0.1:0".parse()?)?;
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let server = async {
+        let mut conn = listener.accept().await?;
+        conn.start_game(GameData::default()).await?;
+        for id in 1..=3 {
+            let packet = conn.read_raw().await?.parse::<ServerBoundLoadingScreen>()?;
+            assert_eq!(packet.loading_screen_id, Some(id));
+        }
+        Ok::<_, anyhow::Error>(conn)
+    };
+    let client = async {
+        let conn = Dialer::offline("Tester").dial(&address).await?;
+        let screen = |id| {
+            ServerBoundLoadingScreen {
+                kind: 1,
+                loading_screen_id: Some(id),
+            }
+            .to_packet()
+        };
+        conn.write_batch(&[
+            screen(1)?,
+            RequestChunkRadius {
+                chunk_radius: 8,
+                max_chunk_radius: 8,
+            }
+            .to_packet()?,
+        ])
+        .await?;
+        while conn.read_raw().await?.header.id != PlayStatus::ID {}
+        conn.write_batch(&[
+            screen(2)?,
+            SetLocalPlayerAsInitialised {
+                entity_runtime_id: 1,
+            }
+            .to_packet()?,
+            screen(3)?,
+        ])
+        .await?;
+        Ok::<_, anyhow::Error>(conn)
+    };
+    let (server, client) = tokio::time::timeout(Duration::from_secs(20), async {
+        tokio::try_join!(server, client)
+    })
+    .await??;
+    let _ = tokio::join!(server.close(), client.close());
+    Ok(())
+}

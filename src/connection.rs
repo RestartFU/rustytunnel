@@ -191,6 +191,28 @@ impl Conn {
         p.parse()
             .with_context(|| format!("expected {}", std::any::type_name::<P>()))
     }
+    async fn spawn_packet<P: Packet>(
+        &self,
+        deferred: &mut VecDeque<RawPacket>,
+        remaining: &mut usize,
+    ) -> Result<P> {
+        loop {
+            let packet = self.next().await?;
+            if packet.header.id == P::ID {
+                return packet.parse_with_limit(self.slice_limit);
+            }
+            ensure!(deferred.len() < 1024, "too many deferred spawn packets");
+            *remaining = remaining
+                .checked_sub(packet.payload.len())
+                .context("deferred spawn packets too large")?;
+            deferred.push_back(packet);
+        }
+    }
+    fn restore_packets(&mut self, mut deferred: VecDeque<RawPacket>) {
+        let pending = &mut self.reader.get_mut().pending;
+        deferred.append(pending);
+        *pending = deferred;
+    }
     fn update_shield(&mut self) {
         self.shield_id = self
             .game
@@ -222,7 +244,12 @@ impl Conn {
             self.game.items.to_packet()?,
         ]);
         self.write_batch(&packets).await?;
-        let requested = self.expect::<RequestChunkRadius>().await?.chunk_radius;
+        let mut deferred = VecDeque::new();
+        let mut remaining = self.reader.get_mut().codec.max_size;
+        let requested = self
+            .spawn_packet::<RequestChunkRadius>(&mut deferred, &mut remaining)
+            .await?
+            .chunk_radius;
         ensure!(requested > 0, "invalid chunk radius");
         let chunk_radius = if self.game.chunk_radius > 0 {
             self.game.chunk_radius
@@ -236,11 +263,14 @@ impl Conn {
             CreativeContent::default().to_packet()?,
         ])
         .await?;
-        let init = self.expect::<SetLocalPlayerAsInitialised>().await?;
+        let init = self
+            .spawn_packet::<SetLocalPlayerAsInitialised>(&mut deferred, &mut remaining)
+            .await?;
         ensure!(
             init.entity_runtime_id == self.game.start.entity_runtime_id,
             "wrong player ID"
         );
+        self.restore_packets(deferred);
         self.phase = Phase::Playing;
         Ok(())
     }
@@ -305,9 +335,7 @@ impl Conn {
             entity_runtime_id: self.game.start.entity_runtime_id,
         })
         .await?;
-        let pending = &mut self.reader.get_mut().pending;
-        deferred.append(pending);
-        *pending = deferred;
+        self.restore_packets(deferred);
         self.phase = Phase::Playing;
         Ok(None)
     }
